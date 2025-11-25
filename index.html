@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Überwachungssoftware – 32 IP-Kameras</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #111;
+            color: #fff;
+        }
+        header {
+            background: #222;
+            padding: 20px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            border-bottom: 2px solid #444;
+        }
+        #controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            background: #181818;
+            border-bottom: 2px solid #333;
+        }
+        select, input[type="text"], input[type="password"], button {
+            padding: 10px;
+            font-size: 16px;
+            border-radius: 5px;
+            border: none;
+        }
+        select, input {
+            background: #333;
+            color: #fff;
+        }
+        button {
+            background: #b30000;
+            color: #fff;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #ff0000;
+        }
+        #camera-grid {
+            display: grid;
+            grid-gap: 10px;
+            padding: 15px;
+        }
+        .camera-box {
+            background: #000;
+            border: 2px solid #333;
+            border-radius: 5px;
+            overflow: hidden;
+            position: relative;
+        }
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .cam-label {
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            background: rgba(255, 0, 0, 0.8);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        /* Login Modal */
+        #login-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            display: none;
+        }
+        #login-box {
+            background: #222;
+            padding: 25px;
+            border-radius: 10px;
+            width: 350px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        #login-box input {
+            width: 100%;
+        }
+        #qr-box {
+            background: #000;
+            height: 200px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            font-size: 18px;
+            border: 2px dashed #444;
+        }
+    </style>
+</head>
+<body>
+
+<header>Professionelle Überwachungssoftware – CamHi Style</header>
+
+<div id="controls">
+    <button onclick="openLogin()">Neue Kamera verbinden</button>
+    <select id="grid-select">
+        <option value="1">1 Kamera</option>
+        <option value="2">2 Kameras</option>
+        <option value="4">4 Kameras</option>
+        <option value="8">8 Kameras</option>
+        <option value="16">16 Kameras</option>
+        <option value="32" selected>32 Kameras</option>
+    </select>
+
+    <select id="camera-select">
+        <option value="all">Alle Kameras anzeigen</option>
+    </select>
+</div>
+
+<div id="camera-grid"></div>
+
+<!-- LOGIN MODAL -->
+<div id="login-modal">
+    <div id="login-box">
+        <h3>Kamera verbinden (CamHi Login)</h3>
+
+        <input type="text" id="login-uid" placeholder="UID / IP" />
+        <input type="text" id="login-user" placeholder="Benutzername" />
+        <input type="password" id="login-pass" placeholder="Passwort" />
+
+        <div id="qr-box">QR-Scan (Platzhalter)</div>
+
+        <button onclick="saveLogin()">Verbinden</button>
+        <button onclick="closeLogin()" style="background:#555;">Abbrechen</button>
+    </div>
+</div>
+
+<script>
+const maxCams = 32;
+let cameraSources = JSON.parse(localStorage.getItem("cams")) || Array(maxCams).fill(null);
+let selectedCamIndex = null;
+
+function init() {
+    const camSelect = document.getElementById("camera-select");
+    for (let i = 1; i <= maxCams; i++) {
+        const option = document.createElement("option");
+        option.value = i;
+        option.textContent = "Kamera " + i;
+        camSelect.appendChild(option);
+    }
+    renderGrid();
+}
+
+function renderGrid() {
+    const grid = document.getElementById("camera-grid");
+    grid.innerHTML = "";
+
+    let gridCount = parseInt(document.getElementById("grid-select").value);
+    let selectedCam = document.getElementById("camera-select").value;
+
+    let camsToShow = [];
+
+    if (selectedCam === "all") {
+        for (let i = 0; i < gridCount; i++) {
+            camsToShow.push(i);
+        }
+    } else {
+        camsToShow = [parseInt(selectedCam) - 1];
+        gridCount = 1;
+    }
+
+    grid.style.gridTemplateColumns = `repeat(${Math.ceil(Math.sqrt(gridCount))}, 1fr)`;
+
+    camsToShow.forEach(camIndex => {
+        const box = document.createElement("div");
+        box.className = "camera-box";
+
+        const label = document.createElement("div");
+        label.className = "cam-label";
+        label.textContent = "Kamera " + (camIndex + 1);
+        box.appendChild(label);
+
+        if (cameraSources[camIndex]) {
+            const iframe = document.createElement("iframe");
+            iframe.src = cameraSources[camIndex];
+            box.appendChild(iframe);
+        } else {
+            const placeholder = document.createElement("div");
+            placeholder.style.textAlign = "center";
+            placeholder.style.paddingTop = "40%";
+            placeholder.textContent = "Keine Quelle";
+            box.appendChild(placeholder);
+        }
+
+        box.addEventListener("click", () => selectCamera(camIndex));
+        grid.appendChild(box);
+    });
+}
+
+function selectCamera(index) {
+    selectedCamIndex = index;
+    openLogin();
+}
+
+function openLogin() {
+    document.getElementById("login-modal").style.display = "flex";
+}
+
+function closeLogin() {
+    document.getElementById("login-modal").style.display = "none";
+}
+
+function saveLogin() {
+    const uid = document.getElementById("login-uid").value.trim();
+    const user = document.getElementById("login-user").value.trim();
+    const pass = document.getElementById("login-pass").value.trim();
+
+    if (!uid) return alert("Bitte UID / IP eingeben!");
+
+    const camUrl = `http://${user}:${pass}@${uid}`;
+
+    cameraSources[selectedCamIndex] = camUrl;
+    localStorage.setItem("cams", JSON.stringify(cameraSources));
+
+    closeLogin();
+    renderGrid();
+}
+
+document.getElementById("grid-select").addEventListener("change", renderGrid);
+document.getElementById("camera-select").addEventListener("change", renderGrid);
+
+init();
+</script>
+
+</body>
+</html>
